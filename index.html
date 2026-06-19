@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TikTok Panel | Control Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        .glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .status-dot { height: 10px; width: 10px; border-radius: 50%; display: inline-block; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <!-- Login Screen -->
+    <div id="login-screen" class="flex items-center justify-center min-h-screen">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-md">
+            <h1 class="text-3xl font-bold text-center mb-8 text-indigo-600">TikTok Admin Panel</h1>
+            <div class="space-y-4">
+                <input type="email" id="email" placeholder="Email" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                <input type="password" id="password" placeholder="Password" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                <button onclick="handleLogin()" class="w-full bg-indigo-600 text-white p-3 rounded-lg font-semibold hover:bg-indigo-700 transition">Login</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard (Hidden initially) -->
+    <div id="main-panel" class="hidden">
+        <!-- Sidebar/Nav -->
+        <nav class="bg-white shadow-md p-4 flex justify-between items-center sticky top-0 z-50">
+            <div class="flex items-center space-x-2">
+                <i class="fab fa-tiktok text-2xl text-black"></i>
+                <span class="text-xl font-bold">TikTok Control Center</span>
+            </div>
+            <div class="flex space-x-6">
+                <button onclick="showTab('dashboard')" class="text-gray-600 hover:text-indigo-600 font-medium">Dashboard</button>
+                <button onclick="showTab('accounts')" class="text-gray-600 hover:text-indigo-600 font-medium">Accounts</button>
+                <button onclick="showTab('tasks')" class="text-gray-600 hover:text-indigo-600 font-medium">Bulk Tasks</button>
+                <button onclick="handleLogout()" class="text-red-500 hover:text-red-700 font-medium">Logout</button>
+            </div>
+        </nav>
+
+        <div class="container mx-auto p-6">
+            <!-- Dashboard Tab -->
+            <div id="dashboard" class="tab-content active space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <p class="text-gray-500 text-sm font-semibold uppercase">Total Accounts</p>
+                        <h3 class="text-4xl font-bold" id="stat-total-accounts">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <p class="text-gray-500 text-sm font-semibold uppercase">Active Tasks</p>
+                        <h3 class="text-4xl font-bold" id="stat-active-tasks">0</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <p class="text-gray-500 text-sm font-semibold uppercase">Total Executions</p>
+                        <h3 class="text-4xl font-bold" id="stat-total-executions">0</h3>
+                    </div>
+                </div>
+
+                <!-- Recent Logs -->
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-4 border-b bg-gray-50 flex justify-between items-center">
+                        <h3 class="font-bold text-gray-700">Live Task Stream</h3>
+                        <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full uppercase tracking-wider font-bold">Real-time</span>
+                    </div>
+                    <div id="live-logs" class="p-4 space-y-2 h-64 overflow-y-auto font-mono text-sm">
+                        <p class="text-gray-400 italic">Waiting for activity...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Accounts Tab -->
+            <div id="accounts" class="tab-content space-y-6">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-2xl font-bold text-gray-800">TikTok Accounts</h2>
+                    <button onclick="toggleModal('add-account-modal')" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">+ Add Account</button>
+                </div>
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-50 border-b">
+                            <tr>
+                                <th class="p-4 font-semibold text-gray-600">Username</th>
+                                <th class="p-4 font-semibold text-gray-600">Status</th>
+                                <th class="p-4 font-semibold text-gray-600">Last Used</th>
+                                <th class="p-4 font-semibold text-gray-600">Proxy</th>
+                                <th class="p-4 font-semibold text-gray-600 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="account-list">
+                            <!-- Accounts will be rendered here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tasks Tab -->
+            <div id="tasks" class="tab-content space-y-8">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <!-- Bulk Follow -->
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <div class="flex items-center space-x-3 mb-6">
+                            <div class="bg-blue-100 p-3 rounded-lg text-blue-600"><i class="fas fa-user-plus"></i></div>
+                            <h3 class="text-xl font-bold">Bulk Follow Task</h3>
+                        </div>
+                        <div class="space-y-4">
+                            <label class="block text-sm font-medium text-gray-700">TikTok Profile URL</label>
+                            <input type="text" id="follow-target" placeholder="https://www.tiktok.com/@username" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                            <p class="text-xs text-gray-500 italic">* Actions will execute with 3-7s randomized delay per account.</p>
+                            <button onclick="startBulkTask('follow')" class="w-full bg-blue-600 text-white p-3 rounded-lg font-semibold hover:bg-blue-700 transition">Launch Follow Campaign</button>
+                        </div>
+                    </div>
+
+                    <!-- Bulk Like -->
+                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                        <div class="flex items-center space-x-3 mb-6">
+                            <div class="bg-red-100 p-3 rounded-lg text-red-600"><i class="fas fa-heart"></i></div>
+                            <h3 class="text-xl font-bold">Bulk Like Task</h3>
+                        </div>
+                        <div class="space-y-4">
+                            <label class="block text-sm font-medium text-gray-700">TikTok Post URL</label>
+                            <input type="text" id="like-target" placeholder="https://www.tiktok.com/@user/video/..." class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-red-500 outline-none">
+                            <p class="text-xs text-gray-500 italic">* Actions will execute with 3-7s randomized delay per account.</p>
+                            <button onclick="startBulkTask('like')" class="w-full bg-red-600 text-white p-3 rounded-lg font-semibold hover:bg-red-700 transition">Launch Like Campaign</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Tasks Progress -->
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <h3 class="font-bold text-gray-700 mb-4">Task Queue & History</h3>
+                    <div id="task-queue" class="space-y-4">
+                        <!-- Tasks will be rendered here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Account Modal -->
+    <div id="add-account-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-[100]">
+        <div class="bg-white p-8 rounded-xl w-full max-w-lg shadow-2xl">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-2xl font-bold">Add TikTok Account</h3>
+                <button onclick="toggleModal('add-account-modal')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">TikTok Username</label>
+                    <input type="text" id="acc-username" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Session Cookies (JSON String)</label>
+                    <textarea id="acc-session" rows="4" placeholder='{"sid_guard": "...", "sessionid": "..."}' class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none font-mono text-xs"></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Proxy URL (Optional)</label>
+                    <input type="text" id="acc-proxy" placeholder="http://user:pass@host:port" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <button onclick="addAccount()" class="w-full bg-indigo-600 text-white p-3 rounded-lg font-semibold hover:bg-indigo-700 transition">Save Account</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
