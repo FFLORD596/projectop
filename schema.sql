@@ -1,52 +1,43 @@
--- Enable necessary extensions
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+-- ============================================================================
+-- LOCAL AUTOMATION SYSTEM - SQLite Database Schema
+-- ============================================================================
+-- This schema is auto-created by backend.py on startup
+-- You can run this manually to recreate the database structure
 
--- 1. TikTok Accounts Table
-CREATE TABLE IF NOT EXISTS tiktok_accounts (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    username TEXT UNIQUE NOT NULL,
-    session_data JSONB NOT NULL, -- Stores cookies, user-agent, etc.
-    status TEXT DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'flagged', 'reverify')),
-    proxy_url TEXT, -- Optional proxy per account
-    last_used_at TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE
+-- ============================================================================
+-- PROFILES TABLE
+-- Stores authenticated user sessions and credentials
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS profiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_name TEXT UNIQUE NOT NULL,
+    session_data TEXT NOT NULL,  -- JSON: cookies, local storage, auth tokens
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 2. Tasks Table
-CREATE TABLE IF NOT EXISTS tasks (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    type TEXT NOT NULL CHECK (type IN ('follow', 'like')),
-    target_url TEXT NOT NULL,
-    status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'completed', 'failed')),
-    total_accounts INTEGER DEFAULT 0,
-    completed_accounts INTEGER DEFAULT 0,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE
+-- ============================================================================
+-- ACTIVITY LOGS TABLE
+-- Records all automation task executions with timestamps and status
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS activity_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL,
+    target_user_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('follow', 'like')),
+    status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'FAILED', 'PARTIAL')),
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    error_message TEXT,
+    FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
 );
 
--- 3. Task Executions (Logs)
-CREATE TABLE IF NOT EXISTS task_executions (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    task_id UUID REFERENCES tasks(id) ON DELETE CASCADE,
-    account_id UUID REFERENCES tiktok_accounts(id) ON DELETE CASCADE,
-    status TEXT NOT NULL CHECK (status IN ('success', 'failed')),
-    error_msg TEXT,
-    executed_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
+-- ============================================================================
+-- INDEXES FOR PERFORMANCE
+-- ============================================================================
+CREATE INDEX IF NOT EXISTS idx_activity_logs_profile_id ON activity_logs(profile_id);
+CREATE INDEX IF NOT EXISTS idx_activity_logs_timestamp ON activity_logs(timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_activity_logs_status ON activity_logs(status);
 
--- 4. Row Level Security (RLS)
-ALTER TABLE tiktok_accounts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE task_executions ENABLE ROW LEVEL SECURITY;
-
--- Policies for tiktok_accounts
-CREATE POLICY "Admins can manage their own tiktok accounts"
-    ON tiktok_accounts
-    FOR ALL
-    TO authenticated
-    USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
 
 -- Policies for tasks
 CREATE POLICY "Admins can manage their own tasks"

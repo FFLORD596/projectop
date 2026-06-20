@@ -1,103 +1,521 @@
-// --- Supabase Configuration ---
-// Replace these with your actual Supabase project credentials
-const SUPABASE_URL = 'https://gpxrdkyuraeuerggwfit.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdweHJka3l1cmFldWVyZ2d3Zml0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE4ODQzMzMsImV4cCI6MjA5NzQ2MDMzM30.l9tj22hujgEwgyDhO1LPj7XqWwqicF9lwYzNvBfgZA0';
+// ============================================================================
+// LOCAL AUTOMATION SYSTEM - JAVASCRIPT CONTROLLER (Phase 4: Step 9)
+// ============================================================================
 
-// Use the global 'supabase' object provided by the CDN
-const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const API_BASE_URL = 'http://127.0.0.1:5000/api';
 
-// --- State Management ---
-let currentUser = null;
-let activeTaskExecution = false;
+// ============================================================================
+// STATE MANAGEMENT
+// ============================================================================
 
-// --- Initialization ---
-async function init() {
-    const { data: { session } } = await supabaseClient.auth.getSession();
-    if (session) {
-        currentUser = session.user;
-        showMainPanel();
-    } else {
-        showLoginScreen();
-    }
+let currentProfile = null;
+let profiles = [];
+let activityLogs = [];
 
-    // Auth state listener
-    supabaseClient.auth.onAuthStateChange((event, session) => {
-        if (event === 'SIGNED_IN') {
-            currentUser = session.user;
-            showMainPanel();
-        } else if (event === 'SIGNED_OUT') {
-            currentUser = null;
-            showLoginScreen();
+// ============================================================================
+// INITIALIZATION
+// ============================================================================
+
+document.addEventListener('DOMContentLoaded', () => {
+    initializeApp();
+});
+
+async function initializeApp() {
+    console.log('Initializing Automation System...');
+    
+    // Check if backend is running
+    try {
+        const response = await fetch(`${API_BASE_URL}/health`);
+        if (response.ok) {
+            logToDashboard('✓ Backend API Connected', 'success');
+            loadProfiles();
+            setupEventListeners();
+        } else {
+            logToDashboard('✗ Backend API not responding', 'error');
         }
+    } catch (error) {
+        logToDashboard('✗ Cannot reach backend. Ensure backend.py is running on port 5000', 'error');
+        console.error('Backend connection error:', error);
+    }
+}
+
+function setupEventListeners() {
+    // Auto-Login from URL button
+    document.getElementById('auto-go-btn')?.addEventListener('click', handleAutoLoginFromURL);
+    
+    // Email/Password Login button
+    document.getElementById('login-btn')?.addEventListener('click', handleEmailPasswordLogin);
+    
+    // Quick Import button
+    document.getElementById('quick-import-btn')?.addEventListener('click', handleQuickImport);
+    
+    // Save Profile button
+    document.getElementById('save-profile-btn')?.addEventListener('click', handleSaveProfile);
+    
+    // Extract Session button
+    document.getElementById('extract-session-btn')?.addEventListener('click', handleExtractSession);
+    
+    // Execute Follow button
+    document.getElementById('trigger-follow-btn')?.addEventListener('click', () => handleRunTask('follow'));
+    
+    // Execute Like button
+    document.getElementById('trigger-like-btn')?.addEventListener('click', () => handleRunTask('like'));
+    
+    // Refresh Logs button
+    document.getElementById('refresh-logs-btn')?.addEventListener('click', loadActivityLogs);
+}
+
+// ============================================================================
+// PROFILE MANAGEMENT (Phase 4: Step 9 - Fetch API)
+// ============================================================================
+
+async function handleEmailPasswordLogin() {
+    const email = document.getElementById('login-email')?.value?.trim();
+    const password = document.getElementById('login-password')?.value?.trim();
+    const accountName = document.getElementById('login-account-name')?.value?.trim();
+    
+    if (!email || !password) {
+        logToDashboard('✗ Please enter email and password', 'error');
+        return;
+    }
+    
+    if (!accountName) {
+        logToDashboard('✗ Please enter an account name to save', 'error');
+        return;
+    }
+    
+    try {
+        logToDashboard('🔐 Logging into TikTok...', 'info');
+        logToDashboard('⏱️ This may take 30-60 seconds', 'info');
+        
+        const response = await fetch(`${API_BASE_URL}/login-with-credentials`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                email: email,
+                password: password,
+                account_name: accountName
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            logToDashboard(`✅ SUCCESS! Logged in as @${result.username}`, 'success');
+            logToDashboard(`✓ Session saved as "${accountName}"`, 'success');
+            logToDashboard('✓ You can now use this profile for automation', 'success');
+            
+            // Clear login fields
+            document.getElementById('login-email').value = '';
+            document.getElementById('login-password').value = '';
+            document.getElementById('login-account-name').value = '';
+            
+            // Reload profiles
+            await loadProfiles();
+        } else {
+            logToDashboard(`✗ Login failed: ${result.message}`, 'error');
+            if (result.details) {
+                logToDashboard(`Details: ${result.details}`, 'error');
+            }
+        }
+    } catch (error) {
+        logToDashboard(`✗ Network error: ${error.message}`, 'error');
+        console.error('Login error:', error);
+    }
+}
+
+async function handleAutoLoginFromURL() {
+    const profileUrl = document.getElementById('auto-profile-url')?.value?.trim();
+    const likeCount = parseInt(document.getElementById('auto-like-count')?.value || 10);
+    
+    if (!profileUrl) {
+        logToDashboard('✗ Please paste a TikTok profile URL', 'error');
+        return;
+    }
+    
+    if (!profileUrl.includes('tiktok.com')) {
+        logToDashboard('✗ Invalid URL. Must be from tiktok.com', 'error');
+        return;
+    }
+    
+    try {
+        logToDashboard('🚀 INSTANT AUTO-LOGIN MODE ACTIVATED', 'success');
+        logToDashboard('📱 Opening your profile...', 'info');
+        logToDashboard('⏱️ This may take 10-30 seconds depending on the number of videos', 'info');
+        
+        const response = await fetch(`${API_BASE_URL}/auto-login-from-url`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                profile_url: profileUrl,
+                auto_like_count: likeCount
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            logToDashboard(`✅ SUCCESS! Profile @${result.username} automated`, 'success');
+            
+            if (result.result) {
+                const res = result.result;
+                if (res.liked_count !== undefined) {
+                    logToDashboard(`✓ Liked ${res.liked_count}/${res.total} videos`, 'success');
+                }
+            }
+            
+            // Clear URL field
+            document.getElementById('auto-profile-url').value = '';
+            
+            // Reload profiles and logs
+            await loadProfiles();
+            await loadActivityLogs();
+        } else {
+            logToDashboard(`✗ Error: ${result.message}`, 'error');
+        }
+    } catch (error) {
+        logToDashboard(`✗ Network error: ${error.message}`, 'error');
+        console.error('Auto-login error:', error);
+    }
+}
+
+async function handleQuickImport() {
+    const profileName = document.getElementById('quick-import-name')?.value;
+    const cookiesJson = document.getElementById('quick-import-cookies')?.value;
+    
+    if (!profileName || !cookiesJson) {
+        logToDashboard('✗ Profile name and cookies are required', 'error');
+        return;
+    }
+    
+    try {
+        logToDashboard('⚡ INSTANT MODE: Importing cookies...', 'info');
+        
+        let cookies;
+        try {
+            cookies = JSON.parse(cookiesJson);
+        } catch {
+            logToDashboard('✗ Invalid JSON format for cookies', 'error');
+            return;
+        }
+        
+        const response = await fetch(`${API_BASE_URL}/quick-import`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                account_name: profileName,
+                cookies: cookies
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            logToDashboard(`✓ INSTANT MODE ACTIVATED!`, 'success');
+            logToDashboard(`✓ Profile "${profileName}" ready to automate`, 'success');
+            
+            // Clear form
+            document.getElementById('quick-import-name').value = '';
+            document.getElementById('quick-import-cookies').value = '';
+            
+            // Reload profiles
+            await loadProfiles();
+        } else {
+            logToDashboard(`✗ Error: ${result.message}`, 'error');
+        }
+    } catch (error) {
+        logToDashboard(`✗ Network error: ${error.message}`, 'error');
+        console.error('Quick import error:', error);
+    }
+}
+
+async function handleExtractSession() {
+    const email = document.getElementById('extract-email')?.value;
+    const password = document.getElementById('extract-password')?.value;
+    
+    if (!email || !password) {
+        logToDashboard('✗ Email and password are required', 'error');
+        return;
+    }
+    
+    try {
+        logToDashboard(`Extracting TikTok session for ${email}...`, 'info');
+        
+        const response = await fetch(`${API_BASE_URL}/extract-session`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                email: email,
+                password: password
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            // Auto-fill the session data field
+            const accountName = email.split('@')[0] || email;
+            document.getElementById('account-name').value = accountName;
+            document.getElementById('session-data').value = JSON.stringify(result.session_data, null, 2);
+            
+            logToDashboard(`✓ Session extracted! Login required in popup browser window.`, 'success');
+            logToDashboard(`✓ Session data auto-filled. Click "Save Credentials" to store.`, 'success');
+            
+            // Clear form
+            document.getElementById('extract-email').value = '';
+            document.getElementById('extract-password').value = '';
+        } else {
+            logToDashboard(`✗ Error: ${result.message}`, 'error');
+        }
+    } catch (error) {
+        logToDashboard(`✗ Network error: ${error.message}`, 'error');
+        console.error('Extract session error:', error);
+    }
+}
+
+async function handleSaveProfile() {
+    const accountName = document.getElementById('account-name')?.value;
+    const sessionData = document.getElementById('session-data')?.value;
+    
+    if (!accountName || !sessionData) {
+        logToDashboard('✗ Account name and session data are required', 'error');
+        return;
+    }
+    
+    try {
+        logToDashboard(`Saving profile: ${accountName}...`, 'info');
+        
+        const response = await fetch(`${API_BASE_URL}/save-profile`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                account_name: accountName,
+                session_data: sessionData
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            logToDashboard(`✓ Profile "${accountName}" saved successfully to SQLite DB`, 'success');
+            document.getElementById('account-name').value = '';
+            document.getElementById('session-data').value = '';
+            await loadProfiles();
+        } else {
+            logToDashboard(`✗ Error: ${result.message}`, 'error');
+        }
+    } catch (error) {
+        logToDashboard(`✗ Network error: ${error.message}`, 'error');
+        console.error('Save profile error:', error);
+    }
+}
+
+async function loadProfiles() {
+    try {
+        const response = await fetch(`${API_BASE_URL}/get-profiles`);
+        const result = await response.json();
+        
+        if (result.success) {
+            profiles = result.profiles;
+            updateProfileDropdowns();
+            logToDashboard(`✓ Loaded ${profiles.length} profile(s)`, 'success');
+        }
+    } catch (error) {
+        logToDashboard(`✗ Error loading profiles: ${error.message}`, 'error');
+        console.error('Load profiles error:', error);
+    }
+}
+
+function updateProfileDropdowns() {
+    const select = document.getElementById('profile-select');
+    if (!select) return;
+    
+    select.innerHTML = '<option value="">-- Select Profile --</option>';
+    profiles.forEach(profile => {
+        const option = document.createElement('option');
+        option.value = profile.id;
+        option.textContent = profile.account_name;
+        select.appendChild(option);
     });
+    
+    // Update profile list display
+    const listContainer = document.getElementById('profile-list');
+    if (listContainer) {
+        listContainer.innerHTML = profiles.map(p => `
+            <div class="profile-item">
+                <span>${p.account_name}</span>
+                <small>${new Date(p.updated_at).toLocaleString()}</small>
+            </div>
+        `).join('');
+    }
 }
 
-// --- Auth Handlers ---
-async function handleLogin() {
-    const email = document.getElementById('email').value;
-    const password = document.getElementById('password').value;
+// ============================================================================
+// TASK EXECUTION (Phase 4: Step 9 - Fetch API)
+// ============================================================================
 
-    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
-    if (error) alert(error.message);
+async function handleRunTask(actionType) {
+    const profileId = document.getElementById('profile-select')?.value;
+    const targetUserId = document.getElementById('target-user-id')?.value;
+    
+    if (!profileId) {
+        logToDashboard('✗ Please select a profile', 'error');
+        return;
+    }
+    
+    if (!targetUserId) {
+        logToDashboard('✗ Please enter a target user ID', 'error');
+        return;
+    }
+    
+    try {
+        logToDashboard(`🚀 LAUNCHING ${actionType.toUpperCase()} automation for @${targetUserId}...`, 'info');
+        logToDashboard(`⏱️  Browser will open in headful mode. Do not close it.`, 'info');
+        
+        const payload = {
+            profile_id: parseInt(profileId),
+            target_user_id: targetUserId,
+            action_type: actionType
+        };
+        
+        // Add like count if it's a like task
+        if (actionType === 'like') {
+            payload.like_count = parseInt(document.getElementById('like-count')?.value || 10);
+        }
+        
+        const response = await fetch(`${API_BASE_URL}/run-task`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+            timeout: 300000 // 5 minute timeout for automation
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            const taskResult = result.result;
+            if (taskResult.status === 'SUCCESS') {
+                logToDashboard(`✓ ${actionType.toUpperCase()} completed successfully!`, 'success');
+                
+                if (taskResult.action === 'like') {
+                    logToDashboard(`✓ Liked ${taskResult.liked_count} videos successfully`, 'success');
+                }
+            } else if (taskResult.status === 'PARTIAL') {
+                logToDashboard(`⚠ ${actionType.toUpperCase()} partially completed`, 'info');
+                logToDashboard(`✓ Liked ${taskResult.liked_count} videos`, 'info');
+            } else {
+                logToDashboard(`✗ ${actionType.toUpperCase()} failed: ${taskResult.error}`, 'error');
+            }
+        } else {
+            logToDashboard(`✗ Error: ${result.message}`, 'error');
+        }
+        
+        // Refresh activity logs
+        await loadActivityLogs();
+        
+    } catch (error) {
+        logToDashboard(`✗ Network error: ${error.message}`, 'error');
+        console.error('Run task error:', error);
+    }
 }
 
-async function handleLogout() {
-    await supabaseClient.auth.signOut();
+async function loadActivityLogs() {
+    try {
+        const profileId = document.getElementById('profile-select')?.value;
+        const url = profileId 
+            ? `${API_BASE_URL}/get-activity-logs?profile_id=${profileId}`
+            : `${API_BASE_URL}/get-activity-logs`;
+        
+        const response = await fetch(url);
+        const result = await response.json();
+        
+        if (result.success) {
+            activityLogs = result.logs;
+            updateActivityLogsDisplay();
+        }
+    } catch (error) {
+        console.error('Load activity logs error:', error);
+    }
 }
 
-// --- UI Logic ---
-function showLoginScreen() {
-    document.getElementById('login-screen').classList.remove('hidden');
-    document.getElementById('main-panel').classList.add('hidden');
-}
-
-function showMainPanel() {
-    document.getElementById('login-screen').classList.add('hidden');
-    document.getElementById('main-panel').classList.remove('hidden');
-    loadDashboardStats();
-    loadAccounts();
-    loadTasks();
-    setupRealtimeListeners();
-}
-
-function showTab(tabId) {
-    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-    document.getElementById(tabId).classList.add('active');
-}
-
-function toggleModal(modalId) {
-    const modal = document.getElementById(modalId);
-    modal.classList.toggle('hidden');
-}
-
-function logToDashboard(msg, type = 'info') {
-    const logContainer = document.getElementById('live-logs');
-    const colorClass = type === 'error' ? 'text-red-500' : type === 'success' ? 'text-green-500' : 'text-gray-600';
-    const time = new Date().toLocaleTimeString();
-    const logEntry = `<p class="${colorClass}">[${time}] ${msg}</p>`;
-    logContainer.innerHTML = logEntry + logContainer.innerHTML;
-}
-
-// --- Data Fetching ---
-async function loadDashboardStats() {
-    const { count: accCount } = await supabaseClient.from('tiktok_accounts').select('*', { count: 'exact', head: true });
-    const { count: taskCount } = await supabaseClient.from('tasks').select('*', { count: 'exact', head: true }).eq('status', 'processing');
-    const { count: execCount } = await supabaseClient.from('task_executions').select('*', { count: 'exact', head: true });
-
-    document.getElementById('stat-total-accounts').innerText = accCount || 0;
-    document.getElementById('stat-active-tasks').innerText = taskCount || 0;
-    document.getElementById('stat-total-executions').innerText = execCount || 0;
-}
-
-async function loadAccounts() {
-    const { data: accounts, error } = await supabaseClient.from('tiktok_accounts').select('*').order('created_at', { ascending: false });
-    if (error) return console.error(error);
-
-    const list = document.getElementById('account-list');
-    list.innerHTML = accounts.map(acc => `
+function updateActivityLogsDisplay() {
+    const container = document.getElementById('activity-logs-table');
+    if (!container) return;
+    
+    if (activityLogs.length === 0) {
+        container.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-gray-500">No activities recorded yet</td></tr>';
+        return;
+    }
+    
+    container.innerHTML = activityLogs.map(log => `
         <tr class="border-b hover:bg-gray-50">
-            <td class="p-4 font-medium">${acc.username}</td>
-            <td class="p-4">
+            <td class="p-3 text-sm">${new Date(log.timestamp).toLocaleString()}</td>
+            <td class="p-3 text-sm">@${log.target_user_id}</td>
+            <td class="p-3 text-sm font-medium">${log.action.toUpperCase()}</td>
+            <td class="p-3 text-sm">
+                <span class="px-2 py-1 rounded-full text-xs font-semibold ${
+                    log.status === 'SUCCESS' 
+                        ? 'bg-green-100 text-green-800' 
+                        : log.status === 'PARTIAL'
+                        ? 'bg-yellow-100 text-yellow-800'
+                        : 'bg-red-100 text-red-800'
+                }">
+                    ${log.status}
+                </span>
+            </td>
+            <td class="p-3 text-sm text-gray-600">${log.error_message || '-'}</td>
+        </tr>
+    `).join('');
+}
+
+// ============================================================================
+// DASHBOARD LOGGING
+// ============================================================================
+
+function logToDashboard(message, type = 'info') {
+    const logContainer = document.getElementById('live-logs');
+    if (!logContainer) return;
+    
+    const timestamp = new Date().toLocaleTimeString();
+    const colorClass = {
+        'error': 'text-red-600 font-semibold',
+        'success': 'text-green-600 font-semibold',
+        'info': 'text-blue-600',
+        'warning': 'text-yellow-600'
+    }[type] || 'text-gray-600';
+    
+    const logEntry = `<p class="${colorClass}"><strong>[${timestamp}]</strong> ${message}</p>`;
+    logContainer.innerHTML = logEntry + logContainer.innerHTML;
+    
+    // Keep only last 50 logs
+    const logs = logContainer.querySelectorAll('p');
+    if (logs.length > 50) {
+        logs[logs.length - 1].remove();
+    }
+}
+
+// ============================================================================
+// UI HELPER FUNCTIONS
+// ============================================================================
+
+function clearLogs() {
+    const logContainer = document.getElementById('live-logs');
+    if (logContainer) {
+        logContainer.innerHTML = '<p class="text-gray-400 italic">Logs cleared...</p>';
+    }
+}
                 <span class="status-dot ${acc.status === 'active' ? 'bg-green-500' : 'bg-red-500'}"></span>
                 <span class="ml-2 text-sm capitalize">${acc.status}</span>
             </td>

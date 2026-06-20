@@ -3,101 +3,283 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TikTok Panel | Control Center</title>
+    <title>Local Automation System</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; }
         .glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
         .tab-content { display: none; }
         .tab-content.active { display: block; }
         .status-dot { height: 10px; width: 10px; border-radius: 50%; display: inline-block; }
+        .profile-item { padding: 12px; background: #f9fafb; border-radius: 6px; margin-bottom: 8px; border-left: 3px solid #4f46e5; }
+        .profile-item small { display: block; color: #999; font-size: 12px; margin-top: 4px; }
+        #live-logs { scrollbar-width: thin; scrollbar-color: #ddd #f9fafb; }
+        #live-logs::-webkit-scrollbar { width: 6px; }
+        #live-logs::-webkit-scrollbar-track { background: #f9fafb; }
+        #live-logs::-webkit-scrollbar-thumb { background: #ddd; border-radius: 3px; }
     </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
-    <!-- Login Screen -->
-    <div id="login-screen" class="flex items-center justify-center min-h-screen">
-        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-md">
-            <h1 class="text-3xl font-bold text-center mb-8 text-indigo-600">TikTok Admin Panel</h1>
-            <div class="space-y-4">
-                <input type="email" id="email" placeholder="Email" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
-                <input type="password" id="password" placeholder="Password" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
-                <button onclick="handleLogin()" class="w-full bg-indigo-600 text-white p-3 rounded-lg font-semibold hover:bg-indigo-700 transition">Login</button>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+    <!-- Navigation Header -->
+    <nav class="bg-white shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-robot text-white text-lg"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-gray-900">Local Automation System</h1>
+                <span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full font-semibold">Local Backend</span>
             </div>
+            <div class="flex items-center space-x-4">
+                <span id="api-status" class="text-sm text-gray-600"><i class="fas fa-circle text-red-500 mr-1"></i>Checking API...</span>
+                <button onclick="clearLogs()" class="text-gray-600 hover:text-gray-900 text-sm font-medium">Clear Logs</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto p-6">
+        <!-- Two Column Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- LEFT COLUMN: Control Panel -->
+            <div class="lg:col-span-1 space-y-6">
+                
+                <!-- MAIN: Auto-Login from URL -->
+                <div class="bg-gradient-to-br from-red-50 to-orange-50 rounded-xl shadow-lg border-2 border-red-400 p-6">
+                    <h2 class="text-2xl font-bold text-red-900 mb-4 flex items-center">
+                        <i class="fas fa-fire text-red-600 mr-2"></i>
+                        ⚡⚡⚡ INSTANT AUTO
+                    </h2>
+                    
+                    <div class="space-y-4 bg-white rounded-lg p-4">
+                        <p class="text-sm text-gray-700 font-semibold">
+                            1️⃣ Copy TikTok profile URL from Chrome
+                            <br>
+                            2️⃣ Paste below
+                            <br>
+                            3️⃣ Click GO - Everything runs automatically!
+                        </p>
+                        
+                        <div>
+                            <label class="block text-sm font-bold text-gray-800 mb-2">TikTok Profile URL</label>
+                            <input type="text" id="auto-profile-url" placeholder="https://www.tiktok.com/@username" 
+                                   class="w-full px-4 py-3 border-2 border-red-300 rounded-lg focus:ring-2 focus:ring-red-600 outline-none text-sm font-mono">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-bold text-gray-800 mb-2">Number of Likes</label>
+                            <input type="number" id="auto-like-count" value="10" min="1" max="50"
+                                   class="w-full px-4 py-3 border-2 border-red-300 rounded-lg focus:ring-2 focus:ring-red-600 outline-none text-sm">
+                        </div>
+                        
+                        <button id="auto-go-btn" class="w-full bg-gradient-to-r from-red-600 to-orange-600 text-white py-4 rounded-lg hover:from-red-700 hover:to-orange-700 font-bold text-lg transition transform hover:scale-105">
+                            <i class="fas fa-rocket mr-2"></i>🚀 GO - AUTOMATE NOW 🚀
+                        </button>
+                        
+                        <p class="text-xs text-gray-600 text-center">
+                            ✓ Login auto-detected from your browser
+                            <br>
+                            ✓ No credentials needed
+                            <br>
+                            ✓ Browser will open - do not close it
+                        </p>
+                    </div>
+                </div>
+                
+                <!-- Email/Password Login Card -->
+                <div class="bg-white rounded-xl shadow-sm border border-green-200 p-6 bg-green-50">
+                    <h2 class="text-lg font-bold text-green-900 mb-4 flex items-center">
+                        <i class="fas fa-sign-in-alt text-green-600 mr-2"></i>
+                        📧 Login with Email & Password
+                    </h2>
+                    
+                    <div class="space-y-3">
+                        <p class="text-sm text-green-800 font-semibold">Login to your TikTok account with credentials</p>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Email or Phone</label>
+                            <input type="text" id="login-email" placeholder="your.email@gmail.com or +1234567890" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none text-sm">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                            <input type="password" id="login-password" placeholder="••••••••" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none text-sm">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Account Name (to save)</label>
+                            <input type="text" id="login-account-name" placeholder="e.g., My TikTok" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none text-sm">
+                        </div>
+                        
+                        <button id="login-btn" class="w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 font-medium transition">
+                            <i class="fas fa-sign-in-alt mr-2"></i>LOGIN & EXTRACT SESSION
+                        </button>
+                        
+                        <p class="text-xs text-gray-600 text-center">✓ Credentials used only to extract session
+                            <br>✓ Session saved securely
+                            <br>✓ Password not stored</p>
+                    </div>
+                </div>
+                
+                <!-- Session Extraction Card -->
+                <div class="bg-white rounded-xl shadow-sm border border-blue-200 p-6 bg-blue-50">
+                    <h2 class="text-lg font-bold text-blue-900 mb-4 flex items-center">
+                        <i class="fas fa-key text-blue-600 mr-2"></i>
+                        ⚡ INSTANT MODE - Skip Login
+                    </h2>
+                    
+                    <div class="space-y-3">
+                        <p class="text-sm text-blue-800 font-semibold">Paste cookies to start automation instantly (NO LOGIN NEEDED)</p>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Profile Name</label>
+                            <input type="text" id="quick-import-name" placeholder="e.g., My Account" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Cookies (JSON Array)</label>
+                            <textarea id="quick-import-cookies" placeholder='[{"name":"sessionid","value":"..."},...]'
+                                      class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm h-20 font-mono text-xs"></textarea>
+                            <p class="text-xs text-blue-700 mt-1">📋 Paste cookies from DevTools → Application → Cookies → www.tiktok.com</p>
+                        </div>
+                        
+                        <button id="quick-import-btn" class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 font-medium transition">
+                            <i class="fas fa-bolt mr-2"></i>INSTANT IMPORT (No Login)
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Profile Management Card -->
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-bold text-gray-900 mb-4 flex items-center">
+                        <i class="fas fa-user-circle text-indigo-600 mr-2"></i>
+                        Profile Management
+                    </h2>
+                    
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Account Name</label>
+                            <input type="text" id="account-name" placeholder="e.g., Main Account" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Session Data (JSON)</label>
+                            <textarea id="session-data" placeholder='{"storage_state": {...}, "cookies": [...]}'
+                                      class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm h-24 font-mono"></textarea>
+                            <p class="text-xs text-gray-500 mt-1">Paste authenticated session data (cookies, local storage, etc.)</p>
+                        </div>
+                        
+                        <button id="save-profile-btn" class="w-full bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700 font-medium transition">
+                            <i class="fas fa-save mr-2"></i>Save Credentials
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Saved Profiles List -->
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 mb-3 flex items-center">
+                        <i class="fas fa-list text-indigo-600 mr-2"></i>
+                        Saved Profiles
+                    </h3>
+                    <div id="profile-list" class="space-y-2 max-h-64 overflow-y-auto">
+                        <p class="text-gray-500 text-sm italic">No profiles saved yet</p>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- RIGHT COLUMN: Execution & Logs -->
+            <div class="lg:col-span-2 space-y-6">
+                
+                <!-- Task Execution Card -->
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                    <h2 class="text-lg font-bold text-gray-900 mb-4 flex items-center">
+                        <i class="fas fa-play text-indigo-600 mr-2"></i>
+                        Task Execution
+                    </h2>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Select Profile</label>
+                            <select id="profile-select" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                                <option value="">-- Select Profile --</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Target User ID</label>
+                            <input type="text" id="target-user-id" placeholder="e.g., tiktok_user" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Number of Likes (for Like task)</label>
+                        <input type="number" id="like-count" value="10" min="1" max="100"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-3">
+                        <button id="trigger-follow-btn" class="bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 font-medium transition">
+                            <i class="fas fa-user-plus mr-2"></i>Trigger Auto-Follow
+                        </button>
+                        <button id="trigger-like-btn" class="bg-pink-600 text-white py-2 rounded-lg hover:bg-pink-700 font-medium transition">
+                            <i class="fas fa-heart mr-2"></i>Trigger Auto-Like
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Live Logs -->
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                    <h3 class="text-lg font-bold text-gray-900 mb-3 flex items-center justify-between">
+                        <span><i class="fas fa-terminal text-indigo-600 mr-2"></i>Live Logs</span>
+                        <button id="refresh-logs-btn" class="text-xs bg-gray-100 px-2 py-1 rounded hover:bg-gray-200 text-gray-700">Refresh</button>
+                    </h3>
+                    <div id="live-logs" class="bg-gray-900 text-gray-100 p-4 rounded-lg font-mono text-sm h-48 overflow-y-auto space-y-1">
+                        <p class="text-gray-500">[System Ready]</p>
+                    </div>
+                </div>
+
+                <!-- Activity Logs Table -->
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div class="p-6 border-b border-gray-200">
+                        <h3 class="text-lg font-bold text-gray-900 flex items-center">
+                            <i class="fas fa-history text-indigo-600 mr-2"></i>
+                            Activity History
+                        </h3>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-gray-50 border-b">
+                                <tr>
+                                    <th class="p-4 text-sm font-semibold text-gray-600">Timestamp</th>
+                                    <th class="p-4 text-sm font-semibold text-gray-600">Target User</th>
+                                    <th class="p-4 text-sm font-semibold text-gray-600">Action</th>
+                                    <th class="p-4 text-sm font-semibold text-gray-600">Status</th>
+                                    <th class="p-4 text-sm font-semibold text-gray-600">Error</th>
+                                </tr>
+                            </thead>
+                            <tbody id="activity-logs-table">
+                                <tr><td colspan="5" class="p-4 text-center text-gray-500 text-sm">No activities recorded yet</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+
         </div>
     </div>
 
-    <!-- Main Dashboard (Hidden initially) -->
-    <div id="main-panel" class="hidden">
-        <!-- Sidebar/Nav -->
-        <nav class="bg-white shadow-md p-4 flex justify-between items-center sticky top-0 z-50">
-            <div class="flex items-center space-x-2">
-                <i class="fab fa-tiktok text-2xl text-black"></i>
-                <span class="text-xl font-bold">TikTok Control Center</span>
-            </div>
-            <div class="flex space-x-6">
-                <button onclick="showTab('dashboard')" class="text-gray-600 hover:text-indigo-600 font-medium">Dashboard</button>
-                <button onclick="showTab('accounts')" class="text-gray-600 hover:text-indigo-600 font-medium">Accounts</button>
-                <button onclick="showTab('tasks')" class="text-gray-600 hover:text-indigo-600 font-medium">Bulk Tasks</button>
-                <button onclick="handleLogout()" class="text-red-500 hover:text-red-700 font-medium">Logout</button>
-            </div>
-        </nav>
-
-        <div class="container mx-auto p-6">
-            <!-- Dashboard Tab -->
-            <div id="dashboard" class="tab-content active space-y-6">
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                        <p class="text-gray-500 text-sm font-semibold uppercase">Total Accounts</p>
-                        <h3 class="text-4xl font-bold" id="stat-total-accounts">0</h3>
-                    </div>
-                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                        <p class="text-gray-500 text-sm font-semibold uppercase">Active Tasks</p>
-                        <h3 class="text-4xl font-bold" id="stat-active-tasks">0</h3>
-                    </div>
-                    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                        <p class="text-gray-500 text-sm font-semibold uppercase">Total Executions</p>
-                        <h3 class="text-4xl font-bold" id="stat-total-executions">0</h3>
-                    </div>
-                </div>
-
-                <!-- Recent Logs -->
-                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                    <div class="p-4 border-b bg-gray-50 flex justify-between items-center">
-                        <h3 class="font-bold text-gray-700">Live Task Stream</h3>
-                        <span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full uppercase tracking-wider font-bold">Real-time</span>
-                    </div>
-                    <div id="live-logs" class="p-4 space-y-2 h-64 overflow-y-auto font-mono text-sm">
-                        <p class="text-gray-400 italic">Waiting for activity...</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Accounts Tab -->
-            <div id="accounts" class="tab-content space-y-6">
-                <div class="flex justify-between items-center">
-                    <h2 class="text-2xl font-bold text-gray-800">TikTok Accounts</h2>
-                    <button onclick="toggleModal('add-account-modal')" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">+ Add Account</button>
-                </div>
-                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto">
-                    <table class="w-full text-left">
-                        <thead class="bg-gray-50 border-b">
-                            <tr>
-                                <th class="p-4 font-semibold text-gray-600">Username</th>
-                                <th class="p-4 font-semibold text-gray-600">Status</th>
-                                <th class="p-4 font-semibold text-gray-600">Last Used</th>
-                                <th class="p-4 font-semibold text-gray-600">Proxy</th>
-                                <th class="p-4 font-semibold text-gray-600 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="account-list">
-                            <!-- Accounts will be rendered here -->
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Tasks Tab -->
+    <script src="app.js"></script>
+</body>
+</html>
             <div id="tasks" class="tab-content space-y-8">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <!-- Bulk Follow -->

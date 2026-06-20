@@ -1,52 +1,50 @@
--- Function to initialize a task and link accounts
-CREATE OR REPLACE FUNCTION initialize_bulk_task(
-    p_task_type TEXT,
-    p_target_url TEXT
-)
-RETURNS UUID AS $$
-DECLARE
-    v_task_id UUID;
-    v_account_count INTEGER;
-BEGIN
-    -- 1. Get count of active accounts for the user
-    SELECT COUNT(*) INTO v_account_count
-    FROM tiktok_accounts
-    WHERE user_id = auth.uid() AND status = 'active';
+-- ============================================================================
+-- LOCAL AUTOMATION SYSTEM - Utility Queries
+-- ============================================================================
+-- These queries can be executed directly on the SQLite database for
+-- advanced administration and debugging
 
-    IF v_account_count = 0 THEN
-        RAISE EXCEPTION 'No active TikTok accounts found.';
-    END IF;
+-- ============================================================================
+-- VIEW: Get all profiles with activity count
+-- ============================================================================
+CREATE VIEW IF NOT EXISTS profile_stats AS
+SELECT 
+    p.id,
+    p.account_name,
+    p.created_at,
+    p.updated_at,
+    COUNT(CASE WHEN al.status = 'SUCCESS' THEN 1 END) as success_count,
+    COUNT(CASE WHEN al.status = 'FAILED' THEN 1 END) as failed_count,
+    COUNT(al.id) as total_activities
+FROM profiles p
+LEFT JOIN activity_logs al ON p.id = al.profile_id
+GROUP BY p.id;
 
-    -- 2. Create the task
-    INSERT INTO tasks (type, target_url, status, total_accounts, completed_accounts, user_id)
-    VALUES (p_task_type, p_target_url, 'processing', v_account_count, 0, auth.uid())
-    RETURNING id INTO v_task_id;
+-- ============================================================================
+-- QUERY: Get recent activities for a specific profile
+-- ============================================================================
+-- Usage: SELECT * FROM activity_logs WHERE profile_id = 1 ORDER BY timestamp DESC LIMIT 20;
 
-    RETURN v_task_id;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+-- ============================================================================
+-- QUERY: Get activity summary by action type
+-- ============================================================================
+-- Usage: SELECT action, status, COUNT(*) as count FROM activity_logs GROUP BY action, status;
 
--- Function to record execution and update task progress
-CREATE OR REPLACE FUNCTION record_task_execution(
-    p_task_id UUID,
-    p_account_id UUID,
-    p_status TEXT,
-    p_error_msg TEXT DEFAULT NULL
-)
-RETURNS VOID AS $$
-BEGIN
-    -- 1. Insert into task_executions
-    INSERT INTO task_executions (task_id, account_id, status, error_msg)
-    VALUES (p_task_id, p_account_id, p_status, p_error_msg);
+-- ============================================================================
+-- QUERY: Get all failed tasks with error messages
+-- ============================================================================
+-- Usage: SELECT * FROM activity_logs WHERE status = 'FAILED' ORDER BY timestamp DESC;
 
-    -- 2. Update task progress
-    UPDATE tasks
-    SET completed_accounts = completed_accounts + 1,
-        status = CASE 
-            WHEN completed_accounts + 1 >= total_accounts THEN 'completed'
-            ELSE 'processing'
-        END
-    WHERE id = p_task_id;
+-- ============================================================================
+-- QUERY: Clear old logs (older than 30 days)
+-- ============================================================================
+-- Usage: DELETE FROM activity_logs WHERE timestamp < datetime('now', '-30 days');
+
+-- ============================================================================
+-- QUERY: Export activity data to CSV format
+-- ============================================================================
+-- Usage: SELECT timestamp, target_user_id, action, status FROM activity_logs ORDER BY timestamp DESC;
+
 
     -- 3. Update account last_used_at
     UPDATE tiktok_accounts
